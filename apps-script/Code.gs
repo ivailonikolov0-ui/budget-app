@@ -28,7 +28,11 @@ const BALANCE_HEADER = 'Баланс';
 const FIXED_SECTIONS = ['Кредит'];          // amount carried into each new month
 const TOTAL_PREFIX = 'Общо';                // income total rows: "Общо Ади", "Общо Иво"
 const INCOME_FIRST_ROW = 4;
-const NUM_FORMAT = '#,##0.00';
+const NUM_FORMAT = '0.00';                  // 974.96 — decimal point, no thousands separator
+// The sheet's region decides the decimal mark and how formulas are read. English (UK) gives
+// "974.96" and accepts the formulas this script writes; Bulgarian (comma decimals) broke them.
+const LOCALE = 'en_GB';
+const SCHEMA = '5';                         // bump to re-run migrate_() once on every month tab
 
 // Balance block rows (label column = balance column, value column = +1)
 const B_PREV = 2, B_INCOME = 3, B_BILLS = 4, B_LEFT = 5, B_BY_SECTION = 7;
@@ -45,7 +49,8 @@ function setup() {
   // Add the Баланс block to every existing month tab of this file.
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   rebuildIndex_();
-  monthTabs_(ss).forEach(function (t) { ensureBalance_(t.sheet, t.y, t.m); });
+  PropertiesService.getScriptProperties().deleteProperty('SCHEMA');
+  migrate_();
 
   // Create next month's tab automatically on the 1st, even before the first entry.
   ScriptApp.getProjectTriggers().forEach(function (tr) {
@@ -83,6 +88,7 @@ function handle_(raw) {
     const lock = LockService.getScriptLock();
     lock.waitLock(25000);
     try {
+      migrate_(); // no-op once done
       try {
         return json_(Object.assign({ ok: true }, run_(req)));
       } catch (err) {
@@ -347,6 +353,7 @@ function yearFile_(y, create) {
   }
   if (!create) return null;
   const ss = SpreadsheetApp.create(FILE_PREFIX + y);
+  ensureLocale_(ss);
   DriveApp.getFileById(ss.getId()).moveTo(folder);
   props.setProperty('FILE_' + y, ss.getId());
   return ss;
@@ -516,10 +523,50 @@ function balanceFrom_(S, L) {
   return { previous: v(B_PREV), income: v(B_INCOME), bills: v(B_BILLS), leftover: v(B_LEFT) };
 }
 
+// ---------- locale & one-time migration ----------
+
+function ensureLocale_(ss) {
+  if (ss.getSpreadsheetLocale() !== LOCALE) ss.setSpreadsheetLocale(LOCALE);
+}
+
+/**
+ * Runs once per SCHEMA: sets every year file to English (UK), rewrites the Баланс formulas
+ * of every month tab (oldest first, so each leftover links to a working one), gives all
+ * amounts the 0.00 format and clears the cached months.
+ */
+function migrate_() {
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty('SCHEMA') === SCHEMA) return;
+  const months = allMonths_();
+  const files = {};
+  months.forEach(function (t) {
+    if (!files[t.fileId]) { ensureLocale_(openFile_(t.fileId)); files[t.fileId] = true; }
+  });
+  SpreadsheetApp.flush();
+  months.forEach(function (t) {
+    ensureBalance_(t.sheet, t.y, t.m);
+    formatAmounts_(t.sheet);
+    SpreadsheetApp.flush();
+  });
+  if (months.length) invalidateFrom_(months[0].y, months[0].m);
+  props.setProperty('SCHEMA', SCHEMA);
+}
+
+/** 0.00 on every amount column of a month tab (sections and income). */
+function formatAmounts_(sh) {
+  const L = layout_(sh);
+  const last = Math.max(sh.getLastRow(), 2);
+  L.sections.forEach(function (s) { sh.getRange(2, s.amtCol, last - 1, 1).setNumberFormat(NUM_FORMAT); });
+  L.persons.forEach(function (p) {
+    sh.getRange(INCOME_FIRST_ROW, p.amtCol, L.totalRow - INCOME_FIRST_ROW + 1, 1).setNumberFormat(NUM_FORMAT);
+  });
+}
+
 // ---------- balance block ----------
 
 /** Adds/refreshes the Баланс block. The previous leftover links to the previous tab. */
 function ensureBalance_(sh, y, m) {
+  ensureLocale_(sh.getParent()); // the SUMIF below needs a locale that reads "," as a separator
   const L = layout_(sh);
   const bc = L.balanceCol, vc = bc + 1;
   const V = function (r) { return a1_(r, vc); };
@@ -538,8 +585,9 @@ function ensureBalance_(sh, y, m) {
   });
   sh.getRange(B_INCOME, vc).setFormula('=' + (incomeParts.join('+') || '0'));
   // Bills: every amount column of every section.
-  const billParts = L.sections.map(function (s) { return col_(s.amtCol) + '2:' + col_(s.amtCol); });
-  sh.getRange(B_BILLS, vc).setFormula('=SUM(' + billParts.join(',') + ')');
+  // (written as SUM(..)+SUM(..) so it needs no argument separator)
+  const billParts = L.sections.map(function (s) { return 'SUM(' + col_(s.amtCol) + '2:' + col_(s.amtCol) + ')'; });
+  sh.getRange(B_BILLS, vc).setFormula('=' + (billParts.join('+') || '0'));
   sh.getRange(B_LEFT, vc).setFormula('=' + V(B_PREV) + '+' + V(B_INCOME) + '-' + V(B_BILLS));
 
   // Previous leftover: link to previous tab in the same file; copy the value across files.

@@ -12,8 +12,8 @@ android {
         applicationId = "com.example.spendings"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.5.0"
     }
 
     // One fixed key for every build, so a new APK installs over the previous one.

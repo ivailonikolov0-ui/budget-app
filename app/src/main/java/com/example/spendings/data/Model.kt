@@ -134,10 +134,11 @@ fun euros(cents: Long): Double = BigDecimal.valueOf(cents, 2).toDouble()
 
 // ---- formatting (Bulgarian conventions: DD.MM.YYYY, EUR) ----
 
-private val bg: Locale = Locale.forLanguageTag("bg-BG")
+// Amounts use a decimal point everywhere, like the sheet: 974.96 (no thousands separator).
+private val amounts: Locale = Locale.ROOT
 private val dateFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy")
 
-fun formatEur(cents: Long): String = String.format(bg, "%,.2f €", cents / 100.0)
+fun formatEur(cents: Long): String = String.format(amounts, "%.2f €", cents / 100.0)
 fun formatDate(d: LocalDate): String = dateFmt.format(d)
 
 val MONTHS_BG = listOf(
@@ -151,12 +152,12 @@ fun sheetNameFor(date: LocalDate): String = "${MONTHS_BG[date.monthValue - 1]} $
 /** "Октомври 2026" → "Окт" for chart labels. */
 fun shortMonth(sheet: String): String = sheet.take(3)
 
-/** Accepts "12", "12.5", "12,50". Returns cents, or null if not a positive amount. */
+/** Accepts "12", "12.5" and also "12,50" (from a comma keyboard). Returns cents, or null if not a positive amount. */
 fun parseAmount(text: String): Long? {
     val v = text.trim().replace(" ", "").replace(',', '.').toBigDecimalOrNull() ?: return null
     if (v.signum() <= 0 || v.scale() > 2) return null
     return v.movePointRight(2).setScale(0, RoundingMode.HALF_UP).toLong()
 }
 
-/** Shows cents in an input field: 1250 → "12,50". */
-fun amountInput(cents: Long): String = String.format(bg, "%.2f", cents / 100.0)
+/** Shows cents in an input field: 1250 → "12.50". */
+fun amountInput(cents: Long): String = String.format(amounts, "%.2f", cents / 100.0)

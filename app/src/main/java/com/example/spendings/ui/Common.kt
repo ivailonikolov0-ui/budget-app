@@ -103,7 +103,7 @@ fun EditAmountDialog(
                 Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(
                     value = text,
-                    onValueChange = { text = it },
+                    onValueChange = { text = it.replace(',', '.') },
                     label = { Text("Amount") },
                     suffix = { Text("€") },
                     singleLine = true,

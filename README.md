@@ -94,6 +94,17 @@ The app says "Offline" only when the phone has no connection. Any other problem 
 - ⟳ in the app re-reads everything from the sheet. Use it after editing a 2027+ file by hand or renaming tabs.
 - An entry marked "↑ uploading" can be edited once the upload finishes.
 
+## Numbers and region
+
+- The script sets every "Бюджет / Budget" file to the region **English (UK)**, so amounts show with a decimal point (`974.96`) and the Баланс formulas calculate.
+  - In the Bulgarian region the comma is the decimal mark, so Google couldn't read those formulas and showed `#ERROR!`.
+- When you type in the sheet, use a dot for decimals: `12.50`.
+- The app shows amounts the same way. Typing a comma in an amount turns it into a dot.
+
+## Tests
+
+`node apps-script/test/test.js` runs the sheet script against an in-memory copy of the real layout, including the old `#ERROR!` state. GitHub runs it before every APK build.
+
 ## Technical notes
 
 - Kotlin + Jetpack Compose (Material 3), Android 8.0+, no third-party libraries.

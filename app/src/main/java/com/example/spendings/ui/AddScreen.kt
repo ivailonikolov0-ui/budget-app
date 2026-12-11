@@ -140,7 +140,7 @@ fun AddScreen(
 
         OutlinedTextField(
             value = amount,
-            onValueChange = { amount = it },
+            onValueChange = { amount = it.replace(',', '.') }, // phones with a comma key: show a dot
             label = { Text("Amount") },
             suffix = { Text("€") },
             singleLine = true,
